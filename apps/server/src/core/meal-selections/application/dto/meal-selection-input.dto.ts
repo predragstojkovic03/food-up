@@ -11,3 +11,7 @@ export interface UpdateMealSelectionDto {
   menuItemId?: string | null;
   quantity?: number | null;
 }
+
+export interface ReplaceMySelectionsForWindowDto {
+  days: { date: string; skipped: boolean; menuItemIds: string[] }[];
+}
