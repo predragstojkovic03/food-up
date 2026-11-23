@@ -1,5 +1,6 @@
 import { Entity } from 'src/shared/domain/entity';
 import { InvalidInputDataException } from 'src/shared/domain/exceptions/invalid-input-data.exception';
+import { InvalidOperationException } from 'src/shared/domain/exceptions/invalid-operation.exception';
 import { generateId } from 'src/shared/domain/generate-id';
 import { MealSelectionWindowCreatedEvent } from './events/meal-selection-window-created.event';
 import { MealSelectionWindowUpdatedEvent } from './events/meal-selection-window-updated.event';
@@ -87,6 +88,34 @@ export class MealSelectionWindow extends Entity {
       endTime ?? this.endTime,
     );
 
+    if (
+      endTime !== undefined &&
+      endTime.getTime() !== this.endTime.getTime() &&
+      this.hasStarted
+    ) {
+      throw new InvalidOperationException(
+        'Cannot change the deadline once the window has opened',
+      );
+    }
+    if (this.isOpen) {
+      if (
+        targetDates !== undefined &&
+        !MealSelectionWindow.sameSet(targetDates, this.targetDates)
+      ) {
+        throw new InvalidOperationException(
+          'Cannot change the target dates while the window is open',
+        );
+      }
+      if (
+        menuPeriodIds !== undefined &&
+        !MealSelectionWindow.sameSet(menuPeriodIds, this.menuPeriodIds)
+      ) {
+        throw new InvalidOperationException(
+          'Cannot change the menu periods while the window is open',
+        );
+      }
+    }
+
     this.startTime = startTime ?? this.startTime;
     this.endTime = endTime ?? this.endTime;
     this.businessId = businessId ?? this.businessId;
@@ -108,6 +137,14 @@ export class MealSelectionWindow extends Entity {
     return this;
   }
 
+  public get hasStarted(): boolean {
+    return new Date() >= this.startTime;
+  }
+
+  public get isOpen(): boolean {
+    return this.hasStarted && this.isActive;
+  }
+
   public get isActive(): boolean {
     return !this.isPastDeadline && !this.isLocked;
   }
@@ -126,6 +163,12 @@ export class MealSelectionWindow extends Entity {
   menuPeriodIds: string[];
   isLocked: boolean;
   notifyOnDeadline: boolean;
+
+  private static sameSet(a: Iterable<string>, b: Iterable<string>): boolean {
+    const setA = new Set(a);
+    const setB = new Set(b);
+    return setA.size === setB.size && [...setA].every((x) => setB.has(x));
+  }
 
   private static verifyInputs(
     menuPeriodIds: string[],
