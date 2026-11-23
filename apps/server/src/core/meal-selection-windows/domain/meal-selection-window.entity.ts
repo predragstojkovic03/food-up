@@ -89,6 +89,15 @@ export class MealSelectionWindow extends Entity {
     );
 
     if (
+      startTime !== undefined &&
+      startTime.getTime() !== this.startTime.getTime() &&
+      this.hasStarted
+    ) {
+      throw new InvalidOperationException(
+        'Cannot change the start time once the window has opened',
+      );
+    }
+    if (
       endTime !== undefined &&
       endTime.getTime() !== this.endTime.getTime() &&
       this.hasStarted

@@ -32,6 +32,20 @@ describe('MealSelectionWindow edit locks', () => {
     );
   });
 
+  it('rejects changing startTime once the window has started', () => {
+    const w = build();
+    expect(() => w.update(new Date(Date.now() + HOUR))).toThrow(
+      InvalidOperationException,
+    );
+  });
+
+  it('allows changing startTime before the window starts', () => {
+    const w = build({ startOffset: HOUR, endOffset: 3 * HOUR });
+    const start = new Date(Date.now() + 2 * HOUR);
+    w.update(start);
+    expect(w.startTime).toBe(start);
+  });
+
   it('rejects changing endTime after the deadline has passed', () => {
     const w = build({ startOffset: -3 * HOUR, endOffset: -HOUR });
     expect(() =>
@@ -76,9 +90,10 @@ describe('MealSelectionWindow edit locks', () => {
   it('allows resending unchanged values while open', () => {
     const w = build();
     const sameEnd = new Date(w.endTime.getTime());
+    const sameStart = new Date(w.startTime.getTime());
     expect(() =>
       w.update(
-        undefined,
+        sameStart,
         sameEnd,
         undefined,
         ['p2', 'p1'],

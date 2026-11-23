@@ -76,6 +76,17 @@ describe('Edit locks (e2e)', () => {
       };
     };
 
+    it('rejects changing the start time of an open window', async () => {
+      const w = await openWindow();
+      const before = await readRow(w.id);
+      const res = await patch(`/meal-selection-windows/${w.id}`, {
+        startTime: new Date(Date.now() + HOUR).toISOString(),
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(/start time/);
+      expect(await readRow(w.id)).toEqual(before);
+    });
+
     it('rejects changing the deadline of an open window', async () => {
       const w = await openWindow();
       const before = await readRow(w.id);
@@ -83,6 +94,7 @@ describe('Edit locks (e2e)', () => {
         endTime: new Date(Date.now() + 5 * HOUR).toISOString(),
       });
       expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(/Cannot change/);
       expect(await readRow(w.id)).toEqual(before);
     });
 
@@ -93,6 +105,7 @@ describe('Edit locks (e2e)', () => {
         targetDates: [NEXT_DAY],
       });
       expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(/Cannot change/);
       expect(await readRow(w.id)).toEqual(before);
     });
 
@@ -103,6 +116,7 @@ describe('Edit locks (e2e)', () => {
         menuPeriodIds: [otherPeriod.id],
       });
       expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(/Cannot change/);
       expect(await readRow(w.id)).toEqual(before);
     });
 
