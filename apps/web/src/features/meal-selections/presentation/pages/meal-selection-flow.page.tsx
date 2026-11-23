@@ -11,7 +11,7 @@ import { DayStep } from './components/day-step';
 import { FlowProgress } from './components/flow-progress';
 import { SelectionSummary } from './components/selection-summary';
 import { DaySelection, MenuItemOption } from './types';
-import { buildItemsByType, randomizeDay, toReplaceSelectionsRequest } from './selection-flow.utils';
+import { buildItemsByType, randomizeRange, toReplaceSelectionsRequest } from './selection-flow.utils';
 
 export default function MealSelectionFlowPage() {
   const { t } = useTranslation('meals');
@@ -112,30 +112,16 @@ export default function MealSelectionFlowPage() {
 
   const handleRandomizeDay = useCallback((dayIndex: number) => {
     if (!windowData) return;
-    const date = windowData.targetDates[dayIndex];
-    const itemsByType = buildItemsByType(windowData.menuItems, date);
-    setDaySelections((prev) => {
-      const next = [...prev];
-      next[dayIndex] = {
-        ...next[dayIndex],
-        skipped: false,
-        choices: randomizeDay(itemsByType),
-      };
-      return next;
-    });
+    setDaySelections((prev) =>
+      randomizeRange(prev, windowData.menuItems, dayIndex, dayIndex + 1),
+    );
   }, [windowData]);
 
   const handleRandomizeRemaining = useCallback(() => {
     if (!windowData) return;
-    setDaySelections((prev) => {
-      const next = [...prev];
-      for (let i = step; i < totalDays; i++) {
-        const date = windowData.targetDates[i];
-        const itemsByType = buildItemsByType(windowData.menuItems, date);
-        next[i] = { ...next[i], skipped: false, choices: randomizeDay(itemsByType) };
-      }
-      return next;
-    });
+    setDaySelections((prev) =>
+      randomizeRange(prev, windowData.menuItems, step, totalDays),
+    );
   }, [windowData, step, totalDays]);
 
   const handleNext = useCallback(() => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MealType } from '@food-up/shared';
-import { randomizeDay, toReplaceSelectionsRequest } from './selection-flow.utils';
+import { randomizeDay, randomizeRange, toReplaceSelectionsRequest } from './selection-flow.utils';
 import { DaySelection } from './types';
 
 const D1 = '2026-11-23';
@@ -50,5 +50,28 @@ describe('randomizeDay', () => {
       ],
     };
     expect(randomizeDay(itemsByType, () => 0.99)).toEqual({ [MealType.Lunch]: 'b' });
+  });
+});
+
+describe('randomizeRange', () => {
+  const menuItem = (id: string, day: string) => ({
+    id,
+    day,
+    supplierId: 's',
+    supplierName: 'S',
+    meal: { name: id, description: '', type: MealType.Lunch, dietaryTags: [] },
+  });
+
+  it('randomizes a day from its own menu when an earlier target date has no menu', () => {
+    const items = [menuItem('mon', '2027-03-01'), menuItem('wed', '2027-03-03')];
+    const days: DaySelection[] = [
+      { date: '2027-03-01', skipped: false, choices: {} },
+      { date: '2027-03-03', skipped: true, choices: {} },
+    ];
+
+    const result = randomizeRange(days, items, 1, 2, () => 0);
+
+    expect(result[1].choices[MealType.Lunch]).toBe('wed');
+    expect(result[1].skipped).toBe(false);
   });
 });

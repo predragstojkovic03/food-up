@@ -61,3 +61,18 @@ export function toReplaceSelectionsRequest(days: DaySelection[]): IReplaceMySele
     })),
   };
 }
+
+export function randomizeRange(
+  days: DaySelection[],
+  menuItems: IGetCurrentMealSelectionWindowResponse['menuItems'],
+  from: number,
+  to: number,
+  random: () => number = Math.random,
+): DaySelection[] {
+  const next = [...days];
+  for (let i = from; i < to; i++) {
+    const itemsByType = buildItemsByType(menuItems, next[i].date);
+    next[i] = { ...next[i], skipped: false, choices: randomizeDay(itemsByType, random) };
+  }
+  return next;
+}
