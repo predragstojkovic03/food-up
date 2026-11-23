@@ -96,7 +96,7 @@ describe('Authorization (e2e)', () => {
 
   afterAll(() => t.close());
 
-  type Method = 'get' | 'post' | 'patch' | 'delete';
+  type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
   type Case = [
     label: string,
     actor: () => TestEmployee,
@@ -560,12 +560,10 @@ describe('Authorization (e2e)', () => {
       [
         'order in a B window',
         basic,
-        'post',
-        () => `/meal-selections`,
+        'put',
+        () => `/meal-selections/my/window/${w.windowB.id}`,
         () => ({
-          mealSelectionWindowId: w.windowB.id,
-          date: w.date,
-          menuItemId: w.itemB.id,
+          days: [{ date: w.date, skipped: false, menuItemIds: [w.itemB.id] }],
         }),
         404,
       ],

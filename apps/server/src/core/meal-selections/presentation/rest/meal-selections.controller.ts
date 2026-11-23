@@ -1,5 +1,5 @@
 import { EmployeeRole, IdentityType } from '@food-up/shared';
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Put } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -10,6 +10,7 @@ import { plainToInstance } from 'class-transformer';
 import { CurrentIdentity } from 'src/core/auth/presentation/rest/current-identity.decorator';
 import { JwtPayload } from 'src/core/auth/application/jwt-payload';
 import { RequiredEmployeeRole } from 'src/core/employees/presentation/rest/employee-role.decorator';
+import { Disabled } from 'src/shared/presentation/disabled.decorator';
 import { RequiredIdentityType } from 'src/core/identity/presentation/rest/identity-type.decorator';
 import { MealSelectionsService } from '../../application/meal-selections.service';
 import { MealSelectionOverviewQueryService } from '../../application/queries/meal-selection-overview-query.service';
@@ -17,6 +18,7 @@ import { MealSelection } from '../../domain/meal-selection.entity';
 import { CreateMealSelectionDto } from './dto/create-meal-selection.dto';
 import { MealSelectionResponseDto } from './dto/meal-selection-response.dto';
 import { MyMealSelectionResponseDto } from './dto/my-meal-selection-response.dto';
+import { ReplaceMySelectionsDto } from './dto/replace-my-selections.dto';
 import { UpdateMealSelectionDto } from './dto/update-meal-selection.dto';
 import { WindowDailyOverviewResponseDto } from './dto/window-daily-overview-response.dto';
 
@@ -38,6 +40,7 @@ export class MealSelectionsController {
     status: 404,
     description: "Window not found in the caller's business",
   })
+  @Disabled
   @RequiredIdentityType(IdentityType.Employee)
   @ApiBearerAuth()
   @Post()
@@ -109,6 +112,7 @@ export class MealSelectionsController {
     type: MealSelectionResponseDto,
   })
   @ApiResponse({ status: 404, description: 'Meal selection not found' })
+  @Disabled
   @RequiredIdentityType(IdentityType.Employee)
   @ApiBearerAuth()
   @Patch(':id')
@@ -137,6 +141,35 @@ export class MealSelectionsController {
         windowId,
       ),
     );
+  }
+
+  @RequiredIdentityType(IdentityType.Employee)
+  @ApiBearerAuth()
+  @Put('my/window/:windowId')
+  @ApiOperation({
+    summary: "Replace the current employee's selections for a window",
+  })
+  @ApiResponse({ status: 200, type: [MyMealSelectionResponseDto] })
+  @ApiResponse({
+    status: 400,
+    description: 'Malformed request or window closed',
+  })
+  @ApiResponse({
+    status: 404,
+    description: "Window not found in the caller's business",
+  })
+  @ApiResponse({ status: 409, description: 'Selection state is outdated' })
+  async replaceMySelectionsForWindow(
+    @Param('windowId') windowId: string,
+    @Body() dto: ReplaceMySelectionsDto,
+    @CurrentIdentity() { sub }: JwtPayload,
+  ): Promise<MyMealSelectionResponseDto[]> {
+    const result = await this._mealSelectionsService.replaceMineForWindow(
+      sub,
+      windowId,
+      dto,
+    );
+    return plainToInstance(MyMealSelectionResponseDto, result);
   }
 
   private toResponseDto(entity: MealSelection): MealSelectionResponseDto {

@@ -74,6 +74,8 @@ describe('Ordering cycle (e2e)', () => {
       t.http().get(`/api${path}`).set('Authorization', bearer(who)),
     post: (path: string, body: object) =>
       t.http().post(`/api${path}`).set('Authorization', bearer(who)).send(body),
+    put: (path: string, body: object) =>
+      t.http().put(`/api${path}`).set('Authorization', bearer(who)).send(body),
     patch: (path: string, body: object) =>
       t
         .http()
@@ -113,25 +115,22 @@ describe('Ordering cycle (e2e)', () => {
   });
 
   it('lets employees order, change their order and skip a day', async () => {
-    const anaOrder = await as(ana).post('/meal-selections', {
-      mealSelectionWindowId: windowId,
-      date: DAY,
-      menuItemId: sarma.id,
-    });
-    expect(anaOrder.status).toBe(201);
-    anaSelectionId = anaOrder.body.id;
+    const putSarma = (who: TestEmployee) =>
+      as(who).put(`/meal-selections/my/window/${windowId}`, {
+        days: [{ date: DAY, skipped: false, menuItemIds: [sarma.id] }],
+      });
+    const anaOrder = await putSarma(ana);
+    expect(anaOrder.status).toBe(200);
+    anaSelectionId = anaOrder.body.find(
+      (r: any) => r.menuItemId === sarma.id,
+    ).id;
 
-    const bobOrder = await as(bob).post('/meal-selections', {
-      mealSelectionWindowId: windowId,
-      date: DAY,
-      menuItemId: sarma.id,
-    });
-    expect(bobOrder.status).toBe(201);
+    expect((await putSarma(bob)).status).toBe(200);
     // Bob changes his mind and skips the day instead
     expect(
       (
-        await as(bob).patch(`/meal-selections/${bobOrder.body.id}`, {
-          menuItemId: null,
+        await as(bob).put(`/meal-selections/my/window/${windowId}`, {
+          days: [{ date: DAY, skipped: true, menuItemIds: [] }],
         })
       ).status,
     ).toBe(200);
@@ -141,14 +140,11 @@ describe('Ordering cycle (e2e)', () => {
       expect.objectContaining({ date: DAY, menuItemId: sarma.id }),
     ]);
 
-    // Employees can only change their own selections
-    expect(
-      (
-        await as(ana).patch(`/meal-selections/${bobOrder.body.id}`, {
-          menuItemId: cevapi.id,
-        })
-      ).status,
-    ).toBe(404);
+    // Ana's PUT does not touch Bob's selections
+    const bobMine = await as(bob).get(`/meal-selections/my/window/${windowId}`);
+    expect(bobMine.body).toEqual([
+      expect.objectContaining({ date: DAY, menuItemId: null }),
+    ]);
   });
 
   it('does not accept new orders after the deadline', async () => {
@@ -157,10 +153,8 @@ describe('Ordering cycle (e2e)', () => {
       [windowId],
     );
 
-    const late = await as(cara).post('/meal-selections', {
-      mealSelectionWindowId: windowId,
-      date: DAY,
-      menuItemId: sarma.id,
+    const late = await as(cara).put(`/meal-selections/my/window/${windowId}`, {
+      days: [{ date: DAY, skipped: false, menuItemIds: [sarma.id] }],
     });
     expect(late.status).toBe(400);
   });
