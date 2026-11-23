@@ -1,9 +1,8 @@
 import { HttpClient } from '@/shared/infrastructure/http/http-client';
 import {
-  ICreateMealSelection,
   IMealSelectionResponse,
   IMyMealSelectionResponse,
-  IUpdateMealSelection,
+  IReplaceMySelectionsForWindow,
   IWindowDailyOverviewItem,
 } from '@food-up/shared';
 import { IMealSelectionService } from '../domain/meal-selection-service.interface';
@@ -25,11 +24,13 @@ export class MealSelectionService implements IMealSelectionService {
     );
   }
 
-  create(data: ICreateMealSelection): Promise<IMealSelectionResponse> {
-    return this.http.post<ICreateMealSelection, IMealSelectionResponse>('/api/meal-selections', data);
-  }
-
-  update(id: string, data: IUpdateMealSelection): Promise<IMealSelectionResponse> {
-    return this.http.patch<IUpdateMealSelection, IMealSelectionResponse>(`/api/meal-selections/${id}`, data);
+  replaceMineForWindow(
+    windowId: string,
+    body: IReplaceMySelectionsForWindow,
+  ): Promise<IMyMealSelectionResponse[]> {
+    return this.http.put<IReplaceMySelectionsForWindow, IMyMealSelectionResponse[]>(
+      `/api/meal-selections/my/window/${windowId}`,
+      body,
+    );
   }
 }

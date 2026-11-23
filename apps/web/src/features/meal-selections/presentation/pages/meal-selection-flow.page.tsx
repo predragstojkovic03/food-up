@@ -2,7 +2,7 @@ import { useServices } from '@/shared/infrastructure/di/service.context';
 import { useMySelectionsForWindow } from '@/features/meal-selections/application/use-my-selections.hook';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
-import { MealType, IGetCurrentMealSelectionWindowResponse } from '@food-up/shared';
+import { MealType } from '@food-up/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -11,50 +11,7 @@ import { DayStep } from './components/day-step';
 import { FlowProgress } from './components/flow-progress';
 import { SelectionSummary } from './components/selection-summary';
 import { DaySelection, MenuItemOption } from './types';
-
-const TYPE_ORDER: MealType[] = [
-  MealType.Breakfast,
-  MealType.Bread,
-  MealType.Soup,
-  MealType.Lunch,
-  MealType.Dinner,
-  MealType.Salad,
-  MealType.Dessert,
-];
-
-function buildItemsByType(
-  items: IGetCurrentMealSelectionWindowResponse['menuItems'],
-  date: string,
-): Partial<Record<MealType, MenuItemOption[]>> {
-  const result: Partial<Record<MealType, MenuItemOption[]>> = {};
-  for (const item of items) {
-    if (item.day !== date) continue;
-    const type = item.meal.type;
-    if (!result[type]) result[type] = [];
-    result[type]!.push({
-      id: item.id,
-      name: item.meal.name,
-      description: item.meal.description,
-      type,
-      price: item.price,
-      dietaryTags: item.meal.dietaryTags,
-    });
-  }
-  return result;
-}
-
-function randomizeDay(
-  itemsByType: Partial<Record<MealType, MenuItemOption[]>>,
-): Partial<Record<MealType, string>> {
-  const choices: Partial<Record<MealType, string>> = {};
-  for (const type of TYPE_ORDER) {
-    const items = itemsByType[type];
-    if (items?.length) {
-      choices[type] = items[Math.floor(Math.random() * items.length)].id;
-    }
-  }
-  return choices;
-}
+import { buildItemsByType, randomizeDay, toReplaceSelectionsRequest } from './selection-flow.utils';
 
 export default function MealSelectionFlowPage() {
   const { t } = useTranslation('meals');
@@ -90,7 +47,6 @@ export default function MealSelectionFlowPage() {
     const initial: DaySelection[] = activeDates.map((date) => {
       const existing = existingSelections.filter((s) => s.date === date);
       const choices: Partial<Record<MealType, string>> = {};
-      const existingIds: Partial<Record<MealType, string>> = {};
       let skipped = false;
 
       for (const s of existing) {
@@ -98,11 +54,10 @@ export default function MealSelectionFlowPage() {
           skipped = true;
         } else if (s.meal) {
           choices[s.meal.type] = s.menuItemId;
-          existingIds[s.meal.type] = s.id;
         }
       }
 
-      return { date, skipped, choices, existingIds };
+      return { date, skipped, choices };
     });
 
     setDaySelections(initial);
@@ -207,45 +162,9 @@ export default function MealSelectionFlowPage() {
     setIsSubmitting(true);
 
     try {
-      await Promise.all(
-        daySelections.map(async (day) => {
-          if (day.skipped) {
-            // Upsert a skip record (null menuItemId) for this date
-            const existingSkipId = Object.values(day.existingIds)[0]; // reuse any existing record
-            if (existingSkipId) {
-              await mealSelectionService.update(existingSkipId, {
-                menuItemId: null,
-                quantity: null,
-              });
-            } else {
-              await mealSelectionService.create({
-                mealSelectionWindowId: windowId,
-                date: day.date,
-              });
-            }
-            return;
-          }
-
-          // For each chosen type, create or update
-          for (const type of TYPE_ORDER) {
-            const chosenId = day.choices[type];
-            if (!chosenId) continue;
-            const existingId = day.existingIds[type];
-            if (existingId) {
-              await mealSelectionService.update(existingId, {
-                menuItemId: chosenId,
-                quantity: 1,
-              });
-            } else {
-              await mealSelectionService.create({
-                mealSelectionWindowId: windowId,
-                date: day.date,
-                menuItemId: chosenId,
-                quantity: 1,
-              });
-            }
-          }
-        }),
+      await mealSelectionService.replaceMineForWindow(
+        windowId,
+        toReplaceSelectionsRequest(daySelections),
       );
 
       queryClient.invalidateQueries({ queryKey: ['meal-selections', 'my', windowId] });

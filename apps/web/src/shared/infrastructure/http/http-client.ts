@@ -45,6 +45,16 @@ export class HttpClient {
     return text ? JSON.parse(text) : (undefined as TResponse);
   }
 
+  async put<TBody, TResponse>(url: string, body: TBody): Promise<TResponse> {
+    const res = await this._fetch(url, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new HttpError(res.status, await res.text());
+    const text = await res.text();
+    return text ? JSON.parse(text) : (undefined as TResponse);
+  }
+
   async delete(url: string): Promise<void> {
     const res = await this._fetch(url, { method: 'DELETE' });
     if (!res.ok) throw new HttpError(res.status, await res.text());
