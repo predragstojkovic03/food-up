@@ -35,6 +35,16 @@ export interface IUpdateMealSelection {
   quantity?: number | null;
 }
 
+export interface IReplaceMySelectionsDay {
+  date: string;
+  skipped: boolean;
+  menuItemIds: string[];
+}
+
+export interface IReplaceMySelectionsForWindow {
+  days: IReplaceMySelectionsDay[];
+}
+
 /** Effective meal for an employee on a day, with approved change requests applied */
 export interface IWindowDailyOverviewMeal {
   menuItemId: string;
