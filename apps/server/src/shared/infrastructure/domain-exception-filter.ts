@@ -19,6 +19,7 @@ import { EntityInstanceAlreadyExistsException } from '../domain/exceptions/entit
 import { EntityInstanceNotFoundException } from '../domain/exceptions/entity-instance-not-found.exception';
 import { InvalidInputDataException } from '../domain/exceptions/invalid-input-data.exception';
 import { InvalidOperationException } from '../domain/exceptions/invalid-operation.exception';
+import { OutdatedStateException } from '../domain/exceptions/outdated-state.exception';
 
 @Catch(DomainException)
 export class DomainExceptionFilter implements ExceptionFilter {
@@ -54,21 +55,27 @@ export class DomainExceptionFilter implements ExceptionFilter {
   }
 
   private getStatus(exception: DomainException): number {
-    switch (exception.constructor) {
-      case AuthenticationException:
-        return HttpStatus.UNAUTHORIZED;
-      case AccessDeniedException:
-        return HttpStatus.FORBIDDEN;
-      case InvalidInputDataException:
-      case InvalidOperationException:
-        return HttpStatus.BAD_REQUEST;
-      case EntityInstanceNotFoundException:
-        return HttpStatus.NOT_FOUND;
-      case EntityInstanceAlreadyExistsException:
-        return HttpStatus.CONFLICT;
-
-      default:
-        return HttpStatus.INTERNAL_SERVER_ERROR;
+    if (exception instanceof AuthenticationException) {
+      return HttpStatus.UNAUTHORIZED;
     }
+    if (exception instanceof AccessDeniedException) {
+      return HttpStatus.FORBIDDEN;
+    }
+    if (
+      exception instanceof InvalidInputDataException ||
+      exception instanceof InvalidOperationException
+    ) {
+      return HttpStatus.BAD_REQUEST;
+    }
+    if (exception instanceof EntityInstanceNotFoundException) {
+      return HttpStatus.NOT_FOUND;
+    }
+    if (
+      exception instanceof EntityInstanceAlreadyExistsException ||
+      exception instanceof OutdatedStateException
+    ) {
+      return HttpStatus.CONFLICT;
+    }
+    return HttpStatus.INTERNAL_SERVER_ERROR;
   }
 }

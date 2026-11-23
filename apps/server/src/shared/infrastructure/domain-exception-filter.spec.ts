@@ -7,7 +7,12 @@ import { EntityInstanceAlreadyExistsException } from '../domain/exceptions/entit
 import { EntityInstanceNotFoundException } from '../domain/exceptions/entity-instance-not-found.exception';
 import { InvalidInputDataException } from '../domain/exceptions/invalid-input-data.exception';
 import { InvalidOperationException } from '../domain/exceptions/invalid-operation.exception';
+import { OutdatedStateException } from '../domain/exceptions/outdated-state.exception';
 import { DomainExceptionFilter } from './domain-exception-filter';
+
+class SomeOutdated extends OutdatedStateException {}
+class SomeInvalidOperation extends InvalidOperationException {}
+class SomeNotFound extends EntityInstanceNotFoundException {}
 
 describe('DomainExceptionFilter', () => {
   const filter = new DomainExceptionFilter(
@@ -57,6 +62,26 @@ describe('DomainExceptionFilter', () => {
       'EntityInstanceAlreadyExistsException',
       new EntityInstanceAlreadyExistsException(),
       HttpStatus.CONFLICT,
+    ],
+    [
+      'OutdatedStateException',
+      new OutdatedStateException(),
+      HttpStatus.CONFLICT,
+    ],
+    [
+      'subclass of OutdatedStateException',
+      new SomeOutdated(),
+      HttpStatus.CONFLICT,
+    ],
+    [
+      'subclass of InvalidOperationException',
+      new SomeInvalidOperation('x'),
+      HttpStatus.BAD_REQUEST,
+    ],
+    [
+      'subclass of EntityInstanceNotFoundException',
+      new SomeNotFound(),
+      HttpStatus.NOT_FOUND,
     ],
   ])('maps %s to %i', (_, exception, expected) => {
     expect(statusFor(exception)).toBe(expected);
