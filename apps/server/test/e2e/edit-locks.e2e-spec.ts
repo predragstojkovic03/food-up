@@ -142,4 +142,117 @@ describe('Edit locks (e2e)', () => {
       expect(res.status).toBe(200);
     });
   });
+
+  describe('menu items', () => {
+    let meal: { id: string; supplierId?: string; price: number | null };
+
+    const send = (
+      method: 'post' | 'patch' | 'delete',
+      path: string,
+      body?: object,
+    ) =>
+      t
+        .http()
+        [method](`/api${path}`)
+        .set('Authorization', bearer(manager))
+        .send(body);
+
+    const itemCount = async (periodId: string) =>
+      Number(
+        (
+          await t.dataSource.query(
+            `SELECT count(*) AS n FROM menu_item WHERE menu_period_id = $1`,
+            [periodId],
+          )
+        )[0].n,
+      );
+
+    // A fresh period with one item; with `open`, an open window uses it.
+    const setup = async (open: boolean) => {
+      const p = await t.data.menuPeriod(supplier, DAY, NEXT_DAY);
+      const item = await t.data.menuItem(p, meal as any, DAY);
+      if (open) {
+        await t.data.window(business, {
+          menuPeriods: [p],
+          targetDates: [DAY],
+          startTime: new Date(Date.now() - HOUR),
+          endTime: new Date(Date.now() + 2 * HOUR),
+        });
+      }
+      return { p, item };
+    };
+
+    beforeAll(async () => {
+      meal = await t.data.meal(supplier, {
+        name: 'Gulas',
+        type: MealType.Lunch,
+        price: 600,
+      });
+    });
+
+    it('rejects changing the day of an item in a period an open window uses', async () => {
+      const { item } = await setup(true);
+      const res = await send('patch', `/menu-items/${item.id}`, {
+        day: NEXT_DAY,
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(/Cannot change day/);
+      const [row] = await t.dataSource.query(
+        `SELECT day::text AS day FROM menu_item WHERE id = $1`,
+        [item.id],
+      );
+      expect(row.day).toBe(DAY);
+    });
+
+    it('rejects creating an item in a period an open window uses', async () => {
+      const { p } = await setup(true);
+      const other = await t.data.meal(supplier, {
+        name: 'Pasulj',
+        type: MealType.Lunch,
+        price: 400,
+      });
+      const res = await send('post', '/menu-items', {
+        menuPeriodId: p.id,
+        day: NEXT_DAY,
+        mealId: other.id,
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(/Cannot create menu items/);
+      expect(await itemCount(p.id)).toBe(1);
+    });
+
+    it('rejects deleting an item from a period an open window uses', async () => {
+      const { p, item } = await setup(true);
+      const res = await send('delete', `/menu-items/${item.id}`);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(/Cannot delete menu items/);
+      expect(await itemCount(p.id)).toBe(1);
+    });
+
+    it('allows changing day, creating and deleting on a period with no window', async () => {
+      const { p, item } = await setup(false);
+      const other = await t.data.meal(supplier, {
+        name: 'Corba',
+        type: MealType.Lunch,
+        price: 300,
+      });
+
+      const patched = await send('patch', `/menu-items/${item.id}`, {
+        day: NEXT_DAY,
+      });
+      expect(patched.status).toBe(200);
+
+      const created = await send('post', '/menu-items', {
+        menuPeriodId: p.id,
+        day: DAY,
+        mealId: other.id,
+      });
+      expect(created.status).toBe(201);
+      expect(await itemCount(p.id)).toBe(2);
+
+      const deleted = await send('delete', `/menu-items/${item.id}`);
+      expect(deleted.status).toBeLessThan(300);
+      expect(await itemCount(p.id)).toBe(1);
+    });
+  });
 });

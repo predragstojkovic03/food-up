@@ -81,12 +81,93 @@ describe('MenuItemsService.update()', () => {
     expect(mockRepository.update).toHaveBeenCalledTimes(1);
   });
 
-  it('skips active-window check when price not in dto', async () => {
-    await service.update(menuItemId, { day: '2026-02-01' }, identityId);
+  it('skips active-window check when neither price nor day is in dto', async () => {
+    await service.update(menuItemId, {}, identityId);
 
     expect(
       mockMealSelectionWindowsService.existsActiveByMenuPeriodId,
     ).not.toHaveBeenCalled();
+  });
+
+  describe('active window lock', () => {
+    beforeEach(() => {
+      mockMealSelectionWindowsService.existsActiveByMenuPeriodId.mockResolvedValue(
+        true,
+      );
+    });
+
+    it('rejects changing day while an active window uses the period', async () => {
+      await expect(
+        service.update(menuItemId, { day: '2026-02-01' }, identityId),
+      ).rejects.toThrow(InvalidOperationException);
+      expect(mockRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects deleting an item from a period an active window uses', async () => {
+      await expect(service.delete(menuItemId, identityId)).rejects.toThrow(
+        InvalidOperationException,
+      );
+      expect(mockRepository.delete).not.toHaveBeenCalled();
+    });
+
+    it('rejects creating an item in a period an active window uses', async () => {
+      const insert = jest.fn();
+      const creator = new MenuItemsService(
+        { findOneByCriteria: jest.fn().mockResolvedValue(null), insert } as any,
+        {} as any,
+        {
+          findOne: jest
+            .fn()
+            .mockResolvedValue({ id: 'meal-1', supplierId: 'supplier-1' }),
+        } as any,
+        {
+          findOne: jest
+            .fn()
+            .mockResolvedValue({ id: 'period-1', supplierId: 'supplier-1' }),
+        } as any,
+        mockSuppliersService,
+        mockMealSelectionWindowsService,
+      );
+      await expect(
+        creator.create(
+          { menuPeriodId: 'period-1', day: '2026-01-01', mealId: 'meal-1' },
+          identityId,
+        ),
+      ).rejects.toThrow(InvalidOperationException);
+      expect(insert).not.toHaveBeenCalled();
+    });
+
+    it('allows all three when no active window uses the period', async () => {
+      mockMealSelectionWindowsService.existsActiveByMenuPeriodId.mockResolvedValue(
+        false,
+      );
+      const insert = jest.fn();
+      const creator = new MenuItemsService(
+        { findOneByCriteria: jest.fn().mockResolvedValue(null), insert } as any,
+        {} as any,
+        {
+          findOne: jest
+            .fn()
+            .mockResolvedValue({ id: 'meal-1', supplierId: 'supplier-1' }),
+        } as any,
+        {
+          findOne: jest
+            .fn()
+            .mockResolvedValue({ id: 'period-1', supplierId: 'supplier-1' }),
+        } as any,
+        mockSuppliersService,
+        mockMealSelectionWindowsService,
+      );
+      await creator.create(
+        { menuPeriodId: 'period-1', day: '2026-01-01', mealId: 'meal-1' },
+        identityId,
+      );
+      await service.update(menuItemId, { day: '2026-02-01' }, identityId);
+      await service.delete(menuItemId, identityId);
+      expect(insert).toHaveBeenCalledTimes(1);
+      expect(mockRepository.update).toHaveBeenCalledTimes(1);
+      expect(mockRepository.delete).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("suppliers the caller can't manage or view", () => {
@@ -151,7 +232,12 @@ describe('MenuItemsService.create — price copy', () => {
           provide: SuppliersService,
           useValue: { assertCanManage: jest.fn().mockResolvedValue({}) },
         },
-        { provide: MealSelectionWindowsService, useValue: {} },
+        {
+          provide: MealSelectionWindowsService,
+          useValue: {
+            existsActiveByMenuPeriodId: jest.fn().mockResolvedValue(false),
+          },
+        },
       ],
     }).compile();
 

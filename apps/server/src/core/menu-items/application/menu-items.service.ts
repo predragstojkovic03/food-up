@@ -42,6 +42,7 @@ export class MenuItemsService {
       menuPeriod.supplierId,
       identityId,
     );
+    await this._assertNoActiveWindow(menuPeriod.id, 'create menu items');
 
     if (menuPeriod.supplierId !== meal.supplierId) {
       throw new InvalidInputDataException(
@@ -98,19 +99,12 @@ export class MenuItemsService {
     await this._assertCanManageMenuPeriod(menuItem.menuPeriodId, identityId);
 
     if (dto.price !== undefined) {
-      const locked =
-        await this._mealSelectionWindowsService.existsActiveByMenuPeriodId(
-          menuItem.menuPeriodId,
-        );
-      if (locked) {
-        throw new InvalidOperationException(
-          'Cannot change price while a meal selection window referencing this menu period is active.',
-        );
-      }
+      await this._assertNoActiveWindow(menuItem.menuPeriodId, 'change price');
       menuItem.price = dto.price;
     }
 
     if (dto.day !== undefined) {
+      await this._assertNoActiveWindow(menuItem.menuPeriodId, 'change day');
       menuItem.day = dto.day;
     }
 
@@ -134,7 +128,26 @@ export class MenuItemsService {
   async delete(id: string, identityId: string): Promise<void> {
     const menuItem = await this.findOne(id);
     await this._assertCanManageMenuPeriod(menuItem.menuPeriodId, identityId);
+    await this._assertNoActiveWindow(
+      menuItem.menuPeriodId,
+      'delete menu items',
+    );
     return this._repository.delete(id);
+  }
+
+  private async _assertNoActiveWindow(
+    menuPeriodId: string,
+    action: string,
+  ): Promise<void> {
+    const locked =
+      await this._mealSelectionWindowsService.existsActiveByMenuPeriodId(
+        menuPeriodId,
+      );
+    if (locked) {
+      throw new InvalidOperationException(
+        `Cannot ${action} while a meal selection window referencing this menu period is active.`,
+      );
+    }
   }
 
   private async _assertCanManageMenuPeriod(
