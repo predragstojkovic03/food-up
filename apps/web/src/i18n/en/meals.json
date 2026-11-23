@@ -13,7 +13,9 @@
     "nextDay": "Next day",
     "reviewSelections": "Review selections",
     "selectMealHint": "Select at least one meal or skip this day to continue.",
-    "saveError": "Failed to save your selections. Please try again."
+    "saveError": "Failed to save your selections. Please try again.",
+    "menuChanged": "The menu has changed since you started. Please make your selections again.",
+    "windowClosed": "The selection window has closed. Your selections were not saved."
   },
   "dayStep": {
     "skippedMessage": "This day is skipped — no meals will be ordered",

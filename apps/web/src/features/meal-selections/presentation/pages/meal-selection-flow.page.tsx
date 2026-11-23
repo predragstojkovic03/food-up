@@ -1,9 +1,11 @@
 import { useServices } from '@/shared/infrastructure/di/service.context';
 import { useMySelectionsForWindow } from '@/features/meal-selections/application/use-my-selections.hook';
+import { useReplaceMySelections } from '@/features/meal-selections/application/use-replace-my-selections.hook';
+import { HttpError } from '@/shared/infrastructure/http/http-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { MealType } from '@food-up/shared';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -17,22 +19,25 @@ export default function MealSelectionFlowPage() {
   const { t } = useTranslation('meals');
   const { windowId } = useParams<{ windowId: string }>();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const { mealSelectionWindowService, mealSelectionService } = useServices();
+  const { mealSelectionWindowService } = useServices();
 
-  const { data: windowData, isLoading: windowLoading } = useQuery({
+  const { data: windowData, isLoading: windowLoading, refetch: refetchWindow } = useQuery({
     queryKey: ['meal-selection-windows', 'current', windowId],
     queryFn: () => mealSelectionWindowService.getCurrent(),
     enabled: !!windowId,
   });
 
-  const { data: existingSelections = [], isLoading: selectionsLoading } =
-    useMySelectionsForWindow(windowId);
+  const {
+    data: existingSelections = [],
+    isLoading: selectionsLoading,
+    refetch: refetchMySelections,
+  } = useMySelectionsForWindow(windowId);
+  const mutation = useReplaceMySelections(windowId);
 
   const [daySelections, setDaySelections] = useState<DaySelection[]>([]);
-  const [step, setStep] = useState<number>(0); // index into targetDates; targetDates.length = summary
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [step, setStep] = useState<number>(0); // index into active days (targetDates with menu items); activeDates.length = summary
+  const [notice, setNotice] = useState<string | null>(null);
+  const [resetCount, setResetCount] = useState(0);
   const initialized = useRef(false);
 
   // Initialise flow state once both window and existing selections are loaded
@@ -61,7 +66,7 @@ export default function MealSelectionFlowPage() {
     });
 
     setDaySelections(initial);
-  }, [windowData, existingSelections]);
+  }, [windowData, existingSelections, selectionsLoading, resetCount]);
 
   const allItems: MenuItemOption[] = windowData
     ? windowData.menuItems.map((i) => ({
@@ -86,6 +91,7 @@ export default function MealSelectionFlowPage() {
   // ── Handlers ──────────────────────────────────────────────────────────────
 
   const handleChoose = useCallback((type: MealType, itemId: string) => {
+    setNotice(null);
     setDaySelections((prev) => {
       const next = [...prev];
       const current = next[step];
@@ -142,26 +148,43 @@ export default function MealSelectionFlowPage() {
 
   // ── Submit ─────────────────────────────────────────────────────────────────
 
-  const handleConfirm = useCallback(async () => {
-    if (!windowId || !windowData) return;
-    setSubmitError(null);
-    setIsSubmitting(true);
+  const handleSaveError = useCallback(
+    async (error: unknown) => {
+      if (error instanceof HttpError && error.status === 409) {
+        setNotice(t('selectionFlow.menuChanged'));
+        await Promise.all([refetchWindow(), refetchMySelections()]);
+        // Re-run the init effect with fresh data; structural sharing may keep the
+        // same data reference, so the reset must not rely on data changes alone.
+        initialized.current = false;
+        setResetCount((c) => c + 1);
+        setStep(0);
+        return;
+      }
 
-    try {
-      await mealSelectionService.replaceMineForWindow(
-        windowId,
-        toReplaceSelectionsRequest(daySelections),
-      );
+      if (error instanceof HttpError && error.status === 400) {
+        const result = await refetchWindow();
+        const closed =
+          result.isError ||
+          !result.data ||
+          result.data.id !== windowId ||
+          new Date(result.data.endTime) < new Date();
+        setNotice(t(closed ? 'selectionFlow.windowClosed' : 'selectionFlow.saveError'));
+        return;
+      }
 
-      queryClient.invalidateQueries({ queryKey: ['meal-selections', 'my', windowId] });
-      queryClient.invalidateQueries({ queryKey: ['meal-selection-windows', 'relevant'] });
-      navigate('/employee');
-    } catch {
-      setSubmitError(t('selectionFlow.saveError'));
-    } finally {
-      setIsSubmitting(false);
-    }
-  }, [daySelections, windowId, windowData, mealSelectionService, queryClient, navigate]);
+      setNotice(t('selectionFlow.saveError'));
+    },
+    [t, refetchWindow, refetchMySelections, windowId],
+  );
+
+  const handleConfirm = useCallback(() => {
+    if (!windowId || !windowData || mutation.isPending) return;
+    setNotice(null);
+    mutation.mutate(toReplaceSelectionsRequest(daySelections), {
+      onSuccess: () => navigate('/employee'),
+      onError: handleSaveError,
+    });
+  }, [daySelections, windowId, windowData, mutation, navigate, handleSaveError]);
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
@@ -189,6 +212,7 @@ export default function MealSelectionFlowPage() {
   // Slide direction tracked via step changes
   return (
     <div className="max-w-lg mx-auto py-4 px-4 flex flex-col gap-6 pb-10">
+      {notice && <p className="text-sm text-destructive text-center">{notice}</p>}
       {!isSummaryStep && (
         <>
           <FlowProgress
@@ -230,11 +254,8 @@ export default function MealSelectionFlowPage() {
             allItems={allItems}
             onEditDay={handleEditDay}
             onConfirm={handleConfirm}
-            isSubmitting={isSubmitting}
+            isSubmitting={mutation.isPending}
           />
-          {submitError && (
-            <p className="text-sm text-destructive text-center">{submitError}</p>
-          )}
         </div>
       )}
     </div>

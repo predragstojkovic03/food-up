@@ -13,7 +13,9 @@
     "nextDay": "Sledeći dan",
     "reviewSelections": "Pregled izbora",
     "selectMealHint": "Izaberite najmanje jedan obrok ili preskočite ovaj dan da biste nastavili.",
-    "saveError": "Nije moguće sačuvati vaše izbore. Pokušajte ponovo."
+    "saveError": "Nije moguće sačuvati vaše izbore. Pokušajte ponovo.",
+    "menuChanged": "Meni se promenio otkako ste počeli. Molimo vas da ponovo izaberete obroke.",
+    "windowClosed": "Period za biranje obroka je zatvoren. Vaši izbori nisu sačuvani."
   },
   "dayStep": {
     "skippedMessage": "Ovaj dan je preskočen — neće biti narudžbine",
