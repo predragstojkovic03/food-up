@@ -2,6 +2,7 @@ import { EmployeeRole, IdentityType } from '@food-up/shared';
 import { Body, Controller, Get, Param, Patch, Post, Put } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiExcludeEndpoint,
   ApiOperation,
   ApiResponse,
   ApiTags,
@@ -41,6 +42,7 @@ export class MealSelectionsController {
     description: "Window not found in the caller's business",
   })
   @Disabled
+  @ApiExcludeEndpoint()
   @RequiredIdentityType(IdentityType.Employee)
   @ApiBearerAuth()
   @Post()
@@ -113,6 +115,7 @@ export class MealSelectionsController {
   })
   @ApiResponse({ status: 404, description: 'Meal selection not found' })
   @Disabled
+  @ApiExcludeEndpoint()
   @RequiredIdentityType(IdentityType.Employee)
   @ApiBearerAuth()
   @Patch(':id')

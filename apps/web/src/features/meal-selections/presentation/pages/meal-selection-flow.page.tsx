@@ -13,7 +13,11 @@ import { DayStep } from './components/day-step';
 import { FlowProgress } from './components/flow-progress';
 import { SelectionSummary } from './components/selection-summary';
 import { DaySelection, MenuItemOption } from './types';
-import { buildItemsByType, randomizeRange, toReplaceSelectionsRequest } from './selection-flow.utils';
+import {
+  buildInitialDaySelections,
+  buildItemsByType,
+  randomizeRange, toReplaceSelectionsRequest,
+} from './selection-flow.utils';
 
 export default function MealSelectionFlowPage() {
   const { t } = useTranslation('meals');
@@ -38,35 +42,22 @@ export default function MealSelectionFlowPage() {
   const [step, setStep] = useState<number>(0); // index into active days (targetDates with menu items); activeDates.length = summary
   const [notice, setNotice] = useState<string | null>(null);
   const [resetCount, setResetCount] = useState(0);
+  const [recovering, setRecovering] = useState(false);
   const initialized = useRef(false);
 
   // Initialise flow state once both window and existing selections are loaded
   useEffect(() => {
-    if (!windowData || selectionsLoading || initialized.current) return;
+    if (!windowData || windowData.id !== windowId || selectionsLoading || initialized.current) return;
     initialized.current = true;
 
     const activeDates = windowData.targetDates.filter((date) =>
       windowData.menuItems.some((item) => item.day === date),
     );
 
-    const initial: DaySelection[] = activeDates.map((date) => {
-      const existing = existingSelections.filter((s) => s.date === date);
-      const choices: Partial<Record<MealType, string>> = {};
-      let skipped = false;
-
-      for (const s of existing) {
-        if (s.menuItemId === null) {
-          skipped = true;
-        } else if (s.meal) {
-          choices[s.meal.type] = s.menuItemId;
-        }
-      }
-
-      return { date, skipped, choices };
-    });
+    const initial = buildInitialDaySelections(activeDates, windowData.menuItems, existingSelections);
 
     setDaySelections(initial);
-  }, [windowData, existingSelections, selectionsLoading, resetCount]);
+  }, [windowData, windowId, existingSelections, selectionsLoading, resetCount]);
 
   const allItems: MenuItemOption[] = windowData
     ? windowData.menuItems.map((i) => ({
@@ -152,23 +143,33 @@ export default function MealSelectionFlowPage() {
     async (error: unknown) => {
       if (error instanceof HttpError && error.status === 409) {
         setNotice(t('selectionFlow.menuChanged'));
-        await Promise.all([refetchWindow(), refetchMySelections()]);
-        // Re-run the init effect with fresh data; structural sharing may keep the
-        // same data reference, so the reset must not rely on data changes alone.
-        initialized.current = false;
-        setResetCount((c) => c + 1);
-        setStep(0);
+        setRecovering(true);
+        try {
+          await Promise.all([refetchWindow(), refetchMySelections()]);
+          // Re-run the init effect with fresh data; structural sharing may keep the
+          // same data reference, so the reset must not rely on data changes alone.
+          initialized.current = false;
+          setResetCount((c) => c + 1);
+          setStep(0);
+        } finally {
+          setRecovering(false);
+        }
         return;
       }
 
       if (error instanceof HttpError && error.status === 400) {
-        const result = await refetchWindow();
-        const closed =
-          result.isError ||
-          !result.data ||
-          result.data.id !== windowId ||
-          new Date(result.data.endTime) < new Date();
-        setNotice(t(closed ? 'selectionFlow.windowClosed' : 'selectionFlow.saveError'));
+        setRecovering(true);
+        try {
+          const result = await refetchWindow();
+          const closed =
+            result.isError ||
+            !result.data ||
+            result.data.id !== windowId ||
+            new Date(result.data.endTime) < new Date();
+          setNotice(t(closed ? 'selectionFlow.windowClosed' : 'selectionFlow.saveError'));
+        } finally {
+          setRecovering(false);
+        }
         return;
       }
 
@@ -178,15 +179,23 @@ export default function MealSelectionFlowPage() {
   );
 
   const handleConfirm = useCallback(() => {
-    if (!windowId || !windowData || mutation.isPending) return;
+    if (!windowId || !windowData || windowData.id !== windowId || mutation.isPending || recovering) return;
     setNotice(null);
     mutation.mutate(toReplaceSelectionsRequest(daySelections), {
       onSuccess: () => navigate('/employee'),
       onError: handleSaveError,
     });
-  }, [daySelections, windowId, windowData, mutation, navigate, handleSaveError]);
+  }, [daySelections, windowId, windowData, mutation, recovering, navigate, handleSaveError]);
 
   // ── Render ─────────────────────────────────────────────────────────────────
+
+  if (!windowLoading && windowData && windowData.id !== windowId) {
+    return (
+      <div className="max-w-lg mx-auto py-4 px-4">
+        <p className="text-sm text-destructive text-center">{t('selectionFlow.windowClosed')}</p>
+      </div>
+    );
+  }
 
   if (windowLoading || selectionsLoading || daySelections.length === 0) {
     return (
@@ -254,7 +263,7 @@ export default function MealSelectionFlowPage() {
             allItems={allItems}
             onEditDay={handleEditDay}
             onConfirm={handleConfirm}
-            isSubmitting={mutation.isPending}
+            isSubmitting={mutation.isPending || recovering}
           />
         </div>
       )}

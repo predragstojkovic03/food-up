@@ -1,5 +1,6 @@
 import {
   IGetCurrentMealSelectionWindowResponse,
+  IMyMealSelectionResponse,
   IReplaceMySelectionsForWindow,
   MealType,
 } from '@food-up/shared';
@@ -75,4 +76,27 @@ export function randomizeRange(
     next[i] = { ...next[i], skipped: false, choices: randomizeDay(itemsByType, random) };
   }
   return next;
+}
+
+export function buildInitialDaySelections(
+  activeDates: string[],
+  menuItems: IGetCurrentMealSelectionWindowResponse['menuItems'],
+  existing: IMyMealSelectionResponse[],
+): DaySelection[] {
+  return activeDates.map((date) => {
+    const choices: Partial<Record<MealType, string>> = {};
+    let skipped = false;
+    for (const s of existing) {
+      if (s.date !== date) continue;
+      if (s.menuItemId === null) {
+        skipped = true;
+        continue;
+      }
+      // Keep a saved choice only if it is still on this day's menu; stale ones
+      // would be invisible in the UI yet re-sent (and rejected) on confirm.
+      const item = menuItems.find((m) => m.id === s.menuItemId && m.day === date);
+      if (item) choices[item.meal.type] = item.id;
+    }
+    return { date, skipped, choices };
+  });
 }

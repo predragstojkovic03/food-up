@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { MealType } from '@food-up/shared';
-import { randomizeDay, randomizeRange, toReplaceSelectionsRequest } from './selection-flow.utils';
+import {
+  buildInitialDaySelections,
+  randomizeDay,
+  randomizeRange,
+  toReplaceSelectionsRequest,
+} from './selection-flow.utils';
 import { DaySelection } from './types';
 
 const D1 = '2026-11-23';
@@ -73,5 +78,51 @@ describe('randomizeRange', () => {
 
     expect(result[1].choices[MealType.Lunch]).toBe('wed');
     expect(result[1].skipped).toBe(false);
+  });
+});
+
+describe('buildInitialDaySelections', () => {
+  const item = (id: string, day: string, type: MealType) =>
+    ({ id, day, price: 1, meal: { name: id, type } }) as never;
+  const saved = (id: string, date: string, menuItemId: string | null, type?: MealType) =>
+    ({
+      id,
+      date,
+      mealSelectionWindowId: 'w',
+      menuItemId,
+      meal: type ? { name: 'x', type } : null,
+    }) as never;
+
+  it("restores saved meals that are on that day's menu", () => {
+    const menu = [item('l1', D1, MealType.Lunch), item('s1', D1, MealType.Soup)];
+    const result = buildInitialDaySelections(
+      [D1],
+      menu,
+      [saved('a', D1, 'l1', MealType.Lunch), saved('b', D1, 's1', MealType.Soup)],
+    );
+    expect(result).toEqual([
+      { date: D1, skipped: false, choices: { [MealType.Lunch]: 'l1', [MealType.Soup]: 's1' } },
+    ]);
+  });
+
+  it("drops a saved meal whose item is no longer on that day's menu", () => {
+    const menu = [item('l1', D2, MealType.Lunch), item('s1', D1, MealType.Soup)];
+    const result = buildInitialDaySelections([D1, D2], menu, [
+      saved('a', D1, 'l1', MealType.Lunch),
+    ]);
+    expect(result[0].choices[MealType.Lunch]).toBeUndefined();
+    expect(result[0].choices).toEqual({});
+  });
+
+  it('drops a saved meal whose item is not in the window at all', () => {
+    const menu = [item('s1', D1, MealType.Soup)];
+    const result = buildInitialDaySelections([D1], menu, [saved('a', D1, 'gone', MealType.Lunch)]);
+    expect(result[0].choices).toEqual({});
+  });
+
+  it('restores a skipped day', () => {
+    const menu = [item('s1', D1, MealType.Soup)];
+    const result = buildInitialDaySelections([D1], menu, [saved('a', D1, null)]);
+    expect(result).toEqual([{ date: D1, skipped: true, choices: {} }]);
   });
 });
