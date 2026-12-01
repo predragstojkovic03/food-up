@@ -27,14 +27,20 @@ describe('Meal selection lock (integration)', () => {
 
   afterAll(() => t.close());
 
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
   /** Resolves 'acquired' or 'blocked' depending on whether the promise settles within ms. */
-  const settlesWithin = (p: Promise<unknown>, ms: number) =>
-    Promise.race([
-      p.then(() => 'acquired' as const),
-      sleep(ms).then(() => 'blocked' as const),
-    ]);
+  const settlesWithin = async (p: Promise<unknown>, ms: number) => {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      return await Promise.race([
+        p.then(() => 'acquired' as const),
+        new Promise<'blocked'>((r) => {
+          timer = setTimeout(() => r('blocked'), ms);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
 
   function holdTransaction(lockWindowId: string) {
     let release!: () => void;
@@ -57,27 +63,31 @@ describe('Meal selection lock (integration)', () => {
 
   it('serialises two transactions for the same employee and window', async () => {
     const a = holdTransaction(windowId);
-    await a.acquired;
-
     const b = holdTransaction(windowId);
-    expect(await settlesWithin(b.acquired, 200)).toBe('blocked');
+    try {
+      await a.acquired;
+      expect(await settlesWithin(b.acquired, 200)).toBe('blocked');
 
-    a.release();
-    await a.done;
-    expect(await settlesWithin(b.acquired, 2000)).toBe('acquired');
-    b.release();
-    await b.done;
+      a.release();
+      await a.done;
+      expect(await settlesWithin(b.acquired, 2000)).toBe('acquired');
+    } finally {
+      a.release();
+      b.release();
+      await Promise.allSettled([a.done, b.done]);
+    }
   });
 
   it('does not block a different window', async () => {
     const a = holdTransaction(windowId);
-    await a.acquired;
-
     const b = holdTransaction(otherWindowId);
-    expect(await settlesWithin(b.acquired, 2000)).toBe('acquired');
-
-    b.release();
-    a.release();
-    await Promise.all([a.done, b.done]);
+    try {
+      await a.acquired;
+      expect(await settlesWithin(b.acquired, 2000)).toBe('acquired');
+    } finally {
+      a.release();
+      b.release();
+      await Promise.allSettled([a.done, b.done]);
+    }
   });
 });

@@ -260,7 +260,7 @@ describe('MealSelectionsService', () => {
       expect(writesOutside).toEqual([]);
     });
 
-    it("locks the employee's selections for the window before reading saved rows", async () => {
+    it("locks the employee's selections for the window before loading the window and reading saved rows", async () => {
       let inTransaction = false;
       let lockedInTransaction = false;
       mockTransactionRunner.run.mockImplementation(
@@ -286,9 +286,12 @@ describe('MealSelectionsService', () => {
         windowId,
       );
       expect(lockedInTransaction).toBe(true);
-      expect(
-        mockRepository.lockForEmployeeAndWindow.mock.invocationCallOrder[0],
-      ).toBeLessThan(
+      const lockOrder =
+        mockRepository.lockForEmployeeAndWindow.mock.invocationCallOrder[0];
+      expect(lockOrder).toBeLessThan(
+        mockWindowsService.findOneInMyBusiness.mock.invocationCallOrder[0],
+      );
+      expect(lockOrder).toBeLessThan(
         mockRepository.findAllByEmployeeAndWindow.mock.invocationCallOrder[0],
       );
     });

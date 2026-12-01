@@ -21,13 +21,13 @@ export class MealSelectionsTypeOrmRepository
 {
   constructor(
     @InjectDataSource() dataSource: DataSource,
-    private readonly _txContext: TransactionContext,
+    transactionContext: TransactionContext,
   ) {
     super(
       dataSource,
       MealSelectionPersistence,
       new MealSelectionTypeOrmMapper(),
-      _txContext,
+      transactionContext,
     );
   }
 
@@ -35,7 +35,7 @@ export class MealSelectionsTypeOrmRepository
     employeeId: string,
     windowId: string,
   ): Promise<void> {
-    const manager = this._txContext.getManager();
+    const manager = this._transactionContext.getManager();
     if (!manager) {
       throw new InternalFailureException(
         'Locking selections requires an active transaction: an advisory xact lock outside one is released immediately',

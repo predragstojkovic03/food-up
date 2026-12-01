@@ -190,6 +190,11 @@ export class MealSelectionsService {
   ): Promise<RichMealSelection[]> {
     const employeeId = await this._transactionRunner.run(async () => {
       const employee = await this._employeesService.findByIdentity(identityId);
+
+      // Serialise concurrent confirms for this employee and window. Taken before the window
+      // is loaded so the active check below sees state after any wait, not before it.
+      await this._repository.lockForEmployeeAndWindow(employee.id, windowId);
+
       const window =
         await this._mealSelectionWindowsService.findOneInMyBusiness(
           windowId,
@@ -270,9 +275,6 @@ export class MealSelectionsService {
           });
         }
       }
-
-      // Serialise concurrent confirms for this employee and window before reading saved rows
-      await this._repository.lockForEmployeeAndWindow(employee.id, windowId);
 
       const savedEntities = await this._repository.findAllByEmployeeAndWindow(
         employee.id,
