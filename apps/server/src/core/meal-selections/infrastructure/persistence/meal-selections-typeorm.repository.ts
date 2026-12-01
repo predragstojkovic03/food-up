@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { Meal } from 'src/core/meals/infrastructure/persistence/meal.typeorm-entity';
 import { MenuItem } from 'src/core/menu-items/infrastructure/persistence/menu-item.typeorm-entity';
+import { InternalFailureException } from 'src/shared/domain/exceptions/internal-failure.exception';
 import { TransactionContext } from 'src/shared/infrastructure/transaction-context';
 import { TypeOrmRepository } from 'src/shared/infrastructure/typeorm.repository';
 import { DataSource } from 'typeorm';
@@ -20,13 +21,29 @@ export class MealSelectionsTypeOrmRepository
 {
   constructor(
     @InjectDataSource() dataSource: DataSource,
-    transactionContext: TransactionContext,
+    private readonly _txContext: TransactionContext,
   ) {
     super(
       dataSource,
       MealSelectionPersistence,
       new MealSelectionTypeOrmMapper(),
-      transactionContext,
+      _txContext,
+    );
+  }
+
+  async lockForEmployeeAndWindow(
+    employeeId: string,
+    windowId: string,
+  ): Promise<void> {
+    const manager = this._txContext.getManager();
+    if (!manager) {
+      throw new InternalFailureException(
+        'Locking selections requires an active transaction: an advisory xact lock outside one is released immediately',
+      );
+    }
+    await manager.query(
+      'SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))',
+      [employeeId, windowId],
     );
   }
 

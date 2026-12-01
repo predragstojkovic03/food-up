@@ -173,6 +173,20 @@ describe('Confirm meal selections for a window (e2e)', () => {
     expect(ids(second.body)).toEqual(ids(first.body));
   });
 
+  it('concurrent identical confirms leave exactly one set of rows', async () => {
+    const days = [day(D1, [lunchA1, soup1])];
+    const [first, second] = await Promise.all([
+      put(ana, window.id, days),
+      put(ana, window.id, days),
+    ]);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+
+    const saved = await mine(ana);
+    expect(saved.body.filter((r) => r.date === D1)).toHaveLength(2);
+    expect(saved.body).toHaveLength(2);
+  });
+
   it('changing a meal keeps the row id and updates the meal and price', async () => {
     expect((await put(ana, window.id, [day(D1, [lunchA1])])).status).toBe(200);
     const before = (await mine(ana)).body;

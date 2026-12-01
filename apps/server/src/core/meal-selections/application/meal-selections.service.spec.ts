@@ -29,6 +29,7 @@ describe('MealSelectionsService', () => {
       findRichByEmployeeAndWindow: jest.fn().mockResolvedValue([]),
       insertMany: jest.fn(),
       delete: jest.fn(),
+      lockForEmployeeAndWindow: jest.fn().mockResolvedValue(undefined),
     };
     mockEmployeesService = {
       findByIdentity: jest.fn().mockResolvedValue({ id: employeeId }),
@@ -257,6 +258,39 @@ describe('MealSelectionsService', () => {
       expect(mockRepository.update).toHaveBeenCalledTimes(1);
       expect(mockRepository.delete).toHaveBeenCalledWith('s-delete');
       expect(writesOutside).toEqual([]);
+    });
+
+    it("locks the employee's selections for the window before reading saved rows", async () => {
+      let inTransaction = false;
+      let lockedInTransaction = false;
+      mockTransactionRunner.run.mockImplementation(
+        async (work: () => Promise<unknown>) => {
+          inTransaction = true;
+          try {
+            return await work();
+          } finally {
+            inTransaction = false;
+          }
+        },
+      );
+      mockRepository.lockForEmployeeAndWindow.mockImplementation(async () => {
+        lockedInTransaction = inTransaction;
+      });
+
+      await service.replaceMineForWindow(identityId, windowId, {
+        days: [{ date: D1, skipped: false, menuItemIds: [lunchA.id] }],
+      });
+
+      expect(mockRepository.lockForEmployeeAndWindow).toHaveBeenCalledWith(
+        employeeId,
+        windowId,
+      );
+      expect(lockedInTransaction).toBe(true);
+      expect(
+        mockRepository.lockForEmployeeAndWindow.mock.invocationCallOrder[0],
+      ).toBeLessThan(
+        mockRepository.findAllByEmployeeAndWindow.mock.invocationCallOrder[0],
+      );
     });
 
     it('throws SelectionWindowClosedException when the window is not active and writes nothing', async () => {

@@ -271,6 +271,9 @@ export class MealSelectionsService {
         }
       }
 
+      // Serialise concurrent confirms for this employee and window before reading saved rows
+      await this._repository.lockForEmployeeAndWindow(employee.id, windowId);
+
       const savedEntities = await this._repository.findAllByEmployeeAndWindow(
         employee.id,
         windowId,

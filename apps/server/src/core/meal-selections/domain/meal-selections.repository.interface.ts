@@ -28,4 +28,6 @@ export interface IMealSelectionsRepository extends IRepository<MealSelection> {
     windowId: string,
     newMenuItemId: string,
   ): Promise<boolean>;
+  /** Serialises changes to one employee's selections for a window. Must run inside a transaction; released on commit/rollback. */
+  lockForEmployeeAndWindow(employeeId: string, windowId: string): Promise<void>;
 }
