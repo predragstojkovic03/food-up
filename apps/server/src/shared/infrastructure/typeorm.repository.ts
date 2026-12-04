@@ -18,7 +18,8 @@ import { TypeOrmMapper } from './typeorm.mapper';
 export abstract class TypeOrmRepository<
   TDomain extends Entity,
   TPersistence extends ObjectLiteral,
-> implements IRepository<TDomain> {
+> implements IRepository<TDomain>
+{
   constructor(
     @InjectDataSource() private readonly _dataSource: DataSource,
     private readonly _entityTarget: EntityTarget<TPersistence>,
